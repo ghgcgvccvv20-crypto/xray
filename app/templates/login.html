@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mrlv — Вход в панель</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <form class="auth-card" id="loginForm">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <span>mrlv</span>
+        <span class="version-pill">v{{ version }}</span>
+      </div>
+      <p class="auth-sub">Управление Xray-core VPN / VLESS Reality</p>
+      <div class="error-inline" id="loginError"></div>
+      <div class="field">
+        <label for="username">Логин</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Пароль</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary" style="width:100%;padding:11px;margin-top:6px;" type="submit" id="loginBtn">Войти</button>
+    </form>
+  </div>
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("loginError");
+      const btn = document.getElementById("loginBtn");
+      errEl.classList.remove("show");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            username: document.getElementById("username").value.trim(),
+            password: document.getElementById("password").value,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || "Не удалось войти");
+        }
+        window.location.href = "/";
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.add("show");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

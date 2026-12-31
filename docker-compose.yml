@@ -1,0 +1,14 @@
+services:
+  mrlv:
+    build: .
+    container_name: mrlv
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./data:/data
+    environment:
+      - MRLV_PORT=2053
+      - MRLV_ADMIN_USER=admin
+      - MRLV_ADMIN_PASS=${MRLV_ADMIN_PASS:-}
+      - MRLV_PUBLIC_HOST=${MRLV_PUBLIC_HOST:-}
+      - MRLV_COOKIE_SECURE=false

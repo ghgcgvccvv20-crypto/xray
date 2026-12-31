@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mrlv — Панель Xray-core</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark">M</div>
+          <span>mrlv</span>
+        </div>
+        <span class="version-pill">v{{ version }}</span>
+        <span class="status-pill" id="xrayStatusPill">
+          <span class="status-dot"></span>
+          <span id="xrayStatusText">Проверка Xray...</span>
+        </span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-sm" onclick="xrayAction('sync-stats')">Обновить трафик</button>
+        <button class="btn btn-sm" onclick="xrayAction('restart')">Рестарт Xray</button>
+        <button class="btn btn-sm" onclick="xrayAction('stop')">Стоп</button>
+        <button class="btn btn-sm btn-danger" id="logoutBtn" onclick="logout()">Выйти ({{ username }})</button>
+      </div>
+    </header>
+
+    <section class="metrics-grid">
+      <div class="card">
+        <div class="metric-label">CPU</div>
+        <div class="metric-value" id="mCpu">0%</div>
+        <div class="metric-sub" id="mCpuSub">—</div>
+        <div class="bar"><div class="bar-fill" id="mCpuBar"></div></div>
+      </div>
+      <div class="card">
+        <div class="metric-label">RAM</div>
+        <div class="metric-value" id="mRam">0%</div>
+        <div class="metric-sub" id="mRamSub">—</div>
+        <div class="bar"><div class="bar-fill" id="mRamBar"></div></div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Диск (/)</div>
+        <div class="metric-value" id="mDisk">0%</div>
+        <div class="metric-sub" id="mDiskSub">—</div>
+        <div class="bar"><div class="bar-fill" id="mDiskBar"></div></div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Суммарный трафик</div>
+        <div class="metric-value" id="mTraffic">0 B</div>
+        <div class="metric-sub" id="mTrafficSub">—</div>
+      </div>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="inbounds" onclick="switchTab('inbounds')">Подключения</button>
+      <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">Настройки</button>
+      <button class="tab-btn" data-tab="backups" onclick="switchTab('backups')">Бэкапы</button>
+    </nav>
+
+    <section class="tab-panel active" id="tab-inbounds">
+      <div class="section-head">
+        <h2>Inbounds & Клиенты</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="searchClients" type="search" placeholder="Поиск по имени или UUID..." style="width:230px;">
+          <button class="btn btn-primary" onclick="openCreateInbound()">+ Новое подключение</button>
+        </div>
+      </div>
+      <div class="inbound-list" id="inboundList"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-settings">
+      <div class="settings-grid">
+        <form class="card" id="settingsForm">
+          <h3 style="margin:0 0 12px;font-size:16px;">Адрес сервера для ссылок</h3>
+          <div class="field">
+            <label for="settingPublicHost">Публичный IP или домен (например, vpn.example.com)</label>
+            <input id="settingPublicHost" type="text" placeholder="Автоопределение IP">
+          </div>
+          <button class="btn btn-primary" type="submit">Сохранить</button>
+        </form>
+
+        <form class="card" id="pwForm">
+          <h3 style="margin:0 0 12px;font-size:16px;">Доступ к панели</h3>
+          <div class="field">
+            <label for="pwUsername">Логин</label>
+            <input id="pwUsername" type="text" value="{{ username }}" required>
+          </div>
+          <div class="field">
+            <label for="pwCurrent">Текущий пароль</label>
+            <input id="pwCurrent" type="password" required>
+          </div>
+          <div class="field">
+            <label for="pwNew">Новый пароль (мин. 6 символов)</label>
+            <input id="pwNew" type="password" minlength="6" required>
+          </div>
+          <button class="btn btn-primary" type="submit">Обновить пароль</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-backups">
+      <div class="card">
+        <h3 style="margin:0 0 8px;font-size:16px;">Экспорт и резервное копирование</h3>
+        <p style="margin:0 0 16px;color:var(--text-muted);font-size:13px;">
+          Выгрузите снимок базы SQLite (WAL-безопасная копия) или актуальный сгенерированный <code>config.json</code> для Xray-core.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-primary" href="/api/backup/db">Скачать mrlv-backup.db</a>
+          <a class="btn" href="/api/backup/config">Скачать xray-config.json</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="inboundModal">
+    <form class="modal" id="inboundForm">
+      <div class="modal-head">
+        <h3 id="inboundModalTitle">Новое подключение</h3>
+        <button type="button" class="btn btn-sm" onclick="closeModal('inboundModal')">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="ibRemark">Название</label>
+          <input id="ibRemark" required placeholder="Например, DE-Reality">
+        </div>
+        <div class="field">
+          <label for="ibPort">Порт</label>
+          <input id="ibPort" type="number" min="1" max="65535" required value="443">
+        </div>
+        <div class="field">
+          <label for="ibNetwork">Транспорт</label>
+          <select id="ibNetwork">
+            <option value="tcp">TCP</option>
+            <option value="grpc">gRPC</option>
+            <option value="ws">WebSocket</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ibSecurity">Защита</label>
+          <select id="ibSecurity">
+            <option value="reality">Reality</option>
+            <option value="tls">TLS</option>
+            <option value="none">Без защиты</option>
+          </select>
+        </div>
+
+        <div class="field full sec-reality">
+          <label for="ibDest">Reality Dest (host:port)</label>
+          <input id="ibDest" placeholder="www.microsoft.com:443">
+          <div class="sni-presets">
+            <span class="preset-chip" onclick="applySniPreset('www.microsoft.com')">microsoft.com</span>
+            <span class="preset-chip" onclick="applySniPreset('www.apple.com')">apple.com</span>
+            <span class="preset-chip" onclick="applySniPreset('www.cloudflare.com')">cloudflare.com</span>
+            <span class="preset-chip" onclick="applySniPreset('aws.amazon.com')">aws.amazon.com</span>
+          </div>
+        </div>
+
+        <div class="field full sec-reality sec-tls">
+          <label for="ibSni">Server Names / SNI (через запятую)</label>
+          <input id="ibSni" placeholder="www.microsoft.com">
+        </div>
+
+        <div class="field full sec-reality">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <label for="ibPrivKey" style="margin:0;">Ключи Reality (x25519)</label>
+            <button type="button" class="btn btn-sm btn-primary" onclick="generateKeys()">Сгенерировать ключи</button>
+          </div>
+          <input id="ibPrivKey" placeholder="Private key">
+        </div>
+        <div class="field sec-reality">
+          <label for="ibPubKey">Public Key</label>
+          <input id="ibPubKey" placeholder="Public key">
+        </div>
+        <div class="field sec-reality">
+          <label for="ibShortIds">Short IDs (через запятую)</label>
+          <input id="ibShortIds" placeholder="Автогенерация если пусто">
+        </div>
+
+        <div class="field full net-grpc" style="display:none;">
+          <label for="ibGrpcService">gRPC Service Name</label>
+          <input id="ibGrpcService" placeholder="mrlv-grpc">
+        </div>
+
+        <div class="field net-ws" style="display:none;">
+          <label for="ibWsPath">WS Path</label>
+          <input id="ibWsPath" placeholder="/ws">
+        </div>
+        <div class="field net-ws" style="display:none;">
+          <label for="ibWsHost">WS Host (опц.)</label>
+          <input id="ibWsHost" placeholder="cdn.example.com">
+        </div>
+
+        <div class="field sec-tls" style="display:none;">
+          <label for="ibTlsCert">Путь к SSL-сертификату</label>
+          <input id="ibTlsCert" placeholder="/etc/letsencrypt/live/.../fullchain.pem">
+        </div>
+        <div class="field sec-tls" style="display:none;">
+          <label for="ibTlsKey">Путь к приватному ключу</label>
+          <input id="ibTlsKey" placeholder="/etc/letsencrypt/live/.../privkey.pem">
+        </div>
+
+        <div class="field full">
+          <label for="ibFingerprint">uTLS Fingerprint</label>
+          <select id="ibFingerprint">
+            <option value="chrome">chrome</option>
+            <option value="firefox">firefox</option>
+            <option value="safari">safari</option>
+            <option value="edge">edge</option>
+            <option value="random">random</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn" onclick="closeModal('inboundModal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить и применить</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-backdrop" id="clientModal">
+    <form class="modal" id="clientForm" style="max-width:440px;">
+      <div class="modal-head">
+        <h3>Новый клиент</h3>
+        <button type="button" class="btn btn-sm" onclick="closeModal('clientModal')">✕</button>
+      </div>
+      <div class="field">
+        <label for="clEmail">Имя / email клиента</label>
+        <input id="clEmail" required placeholder="phone-main">
+      </div>
+      <div class="field">
+        <label for="clUuid">UUID (оставьте пустым для автогенерации)</label>
+        <input id="clUuid" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="clLimitGb">Лимит трафика, GB (0 = ∞)</label>
+          <input id="clLimitGb" type="number" min="0" step="0.5" value="0">
+        </div>
+        <div class="field">
+          <label for="clExpiryDays">Срок действия, дней (0 = ∞)</label>
+          <input id="clExpiryDays" type="number" min="0" step="1" value="0">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" onclick="closeModal('clientModal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Добавить</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-backdrop" id="qrModal">
+    <div class="modal" style="max-width:440px;text-align:center;">
+      <div class="modal-head">
+        <h3 id="qrTitle">QR-код</h3>
+        <button type="button" class="btn btn-sm" onclick="closeModal('qrModal')">✕</button>
+      </div>
+      <div class="qr-box" id="qrBox"></div>
+      <div class="uri-box" id="qrUri"></div>
+      <div class="modal-foot" style="justify-content:center;">
+        <button type="button" class="btn btn-primary" id="qrCopyBtn">Копировать ссылку</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastWrap"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
